@@ -1,0 +1,360 @@
+<?php
+/**
+ * Tools > PHP Compatibility screen, its AJAX endpoints and the CSV download.
+ *
+ * @package TLPCC
+ */
+
+namespace TLPCC;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Admin screen.
+ */
+final class Admin {
+
+	const PAGE = 'tidyleaf-php-compat';
+	const CAP  = 'manage_options';
+
+	/** Findings listed per component on screen; the CSV has all of them. */
+	const MAX_ROWS = 300;
+
+	/**
+	 * Hook in.
+	 */
+	public static function init() {
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+		add_action( 'wp_ajax_tlpcc_start', array( __CLASS__, 'ajax_start' ) );
+		add_action( 'wp_ajax_tlpcc_step', array( __CLASS__, 'ajax_step' ) );
+		add_action( 'wp_ajax_tlpcc_cancel', array( __CLASS__, 'ajax_cancel' ) );
+		add_action( 'admin_post_tlpcc_csv', array( __CLASS__, 'download_csv' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( TLPCC_FILE ), array( __CLASS__, 'action_links' ) );
+	}
+
+	/**
+	 * Register the screen.
+	 */
+	public static function menu() {
+		add_management_page(
+			__( 'Tidyleaf Upgrade Scanner for PHP', 'tidyleaf-upgrade-scanner' ),
+			__( 'PHP Compatibility', 'tidyleaf-upgrade-scanner' ),
+			self::CAP,
+			self::PAGE,
+			array( __CLASS__, 'render' )
+		);
+	}
+
+	/**
+	 * "Scan" link on the Plugins screen.
+	 *
+	 * @param string[] $links Links.
+	 * @return string[]
+	 */
+	public static function action_links( $links ) {
+		array_unshift( $links, '<a href="' . esc_url( admin_url( 'tools.php?page=' . self::PAGE ) ) . '">' . esc_html__( 'Scan', 'tidyleaf-upgrade-scanner' ) . '</a>' );
+		return $links;
+	}
+
+	/**
+	 * Script and style, on this screen only.
+	 *
+	 * @param string $hook Screen hook.
+	 */
+	public static function assets( $hook ) {
+		if ( 'tools_page_' . self::PAGE !== $hook ) {
+			return;
+		}
+		$url = plugin_dir_url( TLPCC_FILE ) . 'admin/';
+		wp_enqueue_style( 'tlpcc-admin', $url . 'admin.css', array(), TLPCC_VERSION );
+		wp_enqueue_script( 'tlpcc-admin', $url . 'admin.js', array(), TLPCC_VERSION, true );
+		wp_localize_script(
+			'tlpcc-admin',
+			'tlpcc',
+			array(
+				'ajax'  => admin_url( 'admin-ajax.php' ),
+				'nonce' => wp_create_nonce( 'tlpcc' ),
+				'text'  => array(
+					/* translators: 1: components finished, 2: components in total. */
+					'progress' => __( '%1$s of %2$s plugins and themes scanned', 'tidyleaf-upgrade-scanner' ),
+					/* translators: 1: plugin or theme name, 2: files scanned, 3: files in total. */
+					'current'  => __( 'Now scanning %1$s (%2$s of %3$s files)', 'tidyleaf-upgrade-scanner' ),
+					'error'    => __( 'The scan request failed. It will continue in the background; reload this page to check on it.', 'tidyleaf-upgrade-scanner' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Start a scan.
+	 */
+	public static function ajax_start() {
+		check_ajax_referer( 'tlpcc', 'nonce' );
+		self::require_cap();
+		$version = isset( $_POST['version'] ) ? sanitize_text_field( wp_unslash( $_POST['version'] ) ) : '';
+		$scope   = isset( $_POST['scope'] ) && 'all' === $_POST['scope'] ? 'all' : 'active';
+		if ( ! in_array( $version, Engine::VERSIONS, true ) ) {
+			wp_send_json_error( null, 400 );
+		}
+		wp_send_json_success( Job::progress( Job::start( $version, $scope ) ) );
+	}
+
+	/**
+	 * Advance the scan while the screen is open (WP-Cron does it otherwise).
+	 */
+	public static function ajax_step() {
+		check_ajax_referer( 'tlpcc', 'nonce' );
+		self::require_cap();
+		$job = Job::step( min( 8, Job::budget() ) );
+		if ( ! $job ) {
+			wp_send_json_error( null, 404 );
+		}
+		wp_send_json_success( Job::progress( $job ) );
+	}
+
+	/**
+	 * Stop the scan.
+	 */
+	public static function ajax_cancel() {
+		check_ajax_referer( 'tlpcc', 'nonce' );
+		self::require_cap();
+		Job::cancel();
+		wp_send_json_success();
+	}
+
+	/**
+	 * Capability check for AJAX calls.
+	 */
+	private static function require_cap() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_send_json_error( null, 403 );
+		}
+	}
+
+	/**
+	 * Stream the last scan's findings as CSV.
+	 */
+	public static function download_csv() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'tidyleaf-upgrade-scanner' ), 403 );
+		}
+		check_admin_referer( 'tlpcc_csv' );
+		$job = Job::get();
+		if ( ! $job ) {
+			wp_die( esc_html__( 'There is no scan to download yet.', 'tidyleaf-upgrade-scanner' ) );
+		}
+		$name = sprintf( 'php-%s-compatibility-%s.csv', $job['version'], gmdate( 'Y-m-d', $job['started'] ) );
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . $name . '"' );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- streams the download to the browser, no file is written.
+		$out = fopen( 'php://output', 'w' );
+		fputcsv( $out, Report::header(), ',', '"', '\\' );
+		foreach ( $job['components'] as $key => $component ) {
+			foreach ( Job::issues( $key ) as $issue ) {
+				fputcsv( $out, Report::row( $component, $issue ), ',', '"', '\\' );
+			}
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the output stream opened above.
+		fclose( $out );
+		exit;
+	}
+
+	/**
+	 * The screen.
+	 */
+	public static function render() {
+		if ( ! current_user_can( self::CAP ) ) {
+			return;
+		}
+		$job     = Job::get();
+		$running = $job && 'running' === $job['status'];
+		$version = $job ? $job['version'] : '8.4';
+		$scope   = $job ? $job['scope'] : 'active';
+		?>
+		<div class="wrap tlpcc">
+			<h1><?php esc_html_e( 'Tidyleaf Upgrade Scanner for PHP', 'tidyleaf-upgrade-scanner' ); ?></h1>
+			<p class="tlpcc-lead">
+				<?php
+				printf(
+					/* translators: %s: PHP version the site runs now. */
+					esc_html__( 'This site runs PHP %s. Pick the version you want to move to, and the checker reads the code of your plugins and themes for anything that breaks or is deprecated there. Nothing is executed and nothing leaves your server.', 'tidyleaf-upgrade-scanner' ),
+					esc_html( PHP_VERSION )
+				);
+				?>
+			</p>
+
+			<form id="tlpcc-form" class="tlpcc-card">
+				<label>
+					<?php esc_html_e( 'Target PHP version', 'tidyleaf-upgrade-scanner' ); ?>
+					<select name="version">
+						<?php foreach ( array_reverse( Engine::VERSIONS ) as $option ) : ?>
+							<option value="<?php echo esc_attr( $option ); ?>" <?php selected( $option, $version ); ?>><?php echo esc_html( 'PHP ' . $option ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+				<fieldset>
+					<label><input type="radio" name="scope" value="active" <?php checked( 'active', $scope ); ?>> <?php esc_html_e( 'Active plugins and theme', 'tidyleaf-upgrade-scanner' ); ?></label>
+					<label><input type="radio" name="scope" value="all" <?php checked( 'all', $scope ); ?>> <?php esc_html_e( 'Everything installed', 'tidyleaf-upgrade-scanner' ); ?></label>
+				</fieldset>
+				<button type="submit" class="button button-primary" <?php disabled( $running ); ?>><?php esc_html_e( 'Scan now', 'tidyleaf-upgrade-scanner' ); ?></button>
+				<button type="button" id="tlpcc-cancel" class="button" <?php echo $running ? '' : 'hidden'; ?>><?php esc_html_e( 'Stop', 'tidyleaf-upgrade-scanner' ); ?></button>
+			</form>
+
+			<div id="tlpcc-progress" class="tlpcc-card" data-running="<?php echo $running ? '1' : '0'; ?>" <?php echo $running ? '' : 'hidden'; ?>>
+				<progress max="100" value="0"></progress>
+				<p class="tlpcc-progress-text"><?php esc_html_e( 'Starting...', 'tidyleaf-upgrade-scanner' ); ?></p>
+				<p class="description"><?php esc_html_e( 'You can leave this page: the scan continues in the background and the results will be here when you come back.', 'tidyleaf-upgrade-scanner' ); ?></p>
+			</div>
+
+			<?php
+			if ( $job && ! $running ) {
+				self::render_results( $job );
+			}
+			?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Results of a finished, stopped or failed scan.
+	 *
+	 * @param array $job Job.
+	 */
+	private static function render_results( array $job ) {
+		if ( 'failed' === $job['status'] ) {
+			echo '<div class="notice notice-error inline"><p>' . esc_html__( 'The scanner could not run on this site:', 'tidyleaf-upgrade-scanner' ) . ' ' . esc_html( isset( $job['error'] ) ? $job['error'] : '' ) . '</p></div>';
+			return;
+		}
+		$counts = array(
+			'errors'   => 0,
+			'warnings' => 0,
+			'clean'    => 0,
+		);
+		foreach ( $job['components'] as $component ) {
+			if ( 'done' !== $component['status'] ) {
+				continue;
+			}
+			$bucket = $component['errors'] ? 'errors' : ( $component['warnings'] ? 'warnings' : 'clean' );
+			++$counts[ $bucket ];
+		}
+		$csv = wp_nonce_url( admin_url( 'admin-post.php?action=tlpcc_csv' ), 'tlpcc_csv' );
+		?>
+		<div class="tlpcc-summary tlpcc-card">
+			<h2>
+				<?php
+				printf(
+					/* translators: 1: PHP version, 2: date. */
+					esc_html__( 'Results for PHP %1$s, scanned %2$s', 'tidyleaf-upgrade-scanner' ),
+					esc_html( $job['version'] ),
+					esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $job['started'] ) )
+				);
+				?>
+			</h2>
+			<?php if ( 'cancelled' === $job['status'] ) : ?>
+				<p><?php esc_html_e( 'This scan was stopped before it finished; the list shows what it covered.', 'tidyleaf-upgrade-scanner' ); ?></p>
+			<?php endif; ?>
+			<ul class="tlpcc-totals">
+				<li class="tlpcc-bad"><strong><?php echo esc_html( number_format_i18n( $counts['errors'] ) ); ?></strong> <?php esc_html_e( 'will likely break', 'tidyleaf-upgrade-scanner' ); ?></li>
+				<li class="tlpcc-warn"><strong><?php echo esc_html( number_format_i18n( $counts['warnings'] ) ); ?></strong> <?php esc_html_e( 'have deprecation warnings', 'tidyleaf-upgrade-scanner' ); ?></li>
+				<li class="tlpcc-ok"><strong><?php echo esc_html( number_format_i18n( $counts['clean'] ) ); ?></strong> <?php esc_html_e( 'found no problems', 'tidyleaf-upgrade-scanner' ); ?></li>
+			</ul>
+			<p><a class="button" href="<?php echo esc_url( $csv ); ?>"><?php esc_html_e( 'Download report (CSV)', 'tidyleaf-upgrade-scanner' ); ?></a></p>
+			<p class="description"><?php esc_html_e( 'Errors are code that fails on the chosen version (a fatal error or a removed feature). Warnings are deprecations: the code still runs but logs notices and will break in a later version. This is a static check: it reads the code and cannot see code paths that only run on old PHP versions, so treat it as a list to verify on a staging copy.', 'tidyleaf-upgrade-scanner' ); ?></p>
+		</div>
+		<?php
+		$order = array_keys( $job['components'] );
+		usort(
+			$order,
+			static function ( $a, $b ) use ( $job ) {
+				$x = $job['components'][ $a ];
+				$y = $job['components'][ $b ];
+				return array( $y['errors'], $y['warnings'] ) <=> array( $x['errors'], $x['warnings'] );
+			}
+		);
+		foreach ( $order as $key ) {
+			self::render_component( $key, $job['components'][ $key ] );
+		}
+	}
+
+	/**
+	 * One plugin or theme.
+	 *
+	 * @param string $key       Component key.
+	 * @param array  $component Component data.
+	 */
+	private static function render_component( $key, array $component ) {
+		$type = 'plugin' === $component['type'] ? __( 'Plugin', 'tidyleaf-upgrade-scanner' ) : __( 'Theme', 'tidyleaf-upgrade-scanner' );
+		if ( 'done' !== $component['status'] ) {
+			$class = 'tlpcc-none';
+			$label = __( 'Not scanned', 'tidyleaf-upgrade-scanner' );
+		} elseif ( $component['errors'] ) {
+			$class = 'tlpcc-bad';
+			/* translators: 1: number of errors, 2: number of warnings. */
+			$label = sprintf( __( '%1$s errors, %2$s warnings', 'tidyleaf-upgrade-scanner' ), number_format_i18n( $component['errors'] ), number_format_i18n( $component['warnings'] ) );
+		} elseif ( $component['warnings'] ) {
+			$class = 'tlpcc-warn';
+			/* translators: %s: number of warnings. */
+			$label = sprintf( __( '%s warnings', 'tidyleaf-upgrade-scanner' ), number_format_i18n( $component['warnings'] ) );
+		} else {
+			$class = 'tlpcc-ok';
+			$label = __( 'Compatible', 'tidyleaf-upgrade-scanner' );
+		}
+		$issues = ( $component['errors'] || $component['warnings'] ) ? Job::issues( $key ) : array();
+		?>
+		<details class="tlpcc-component <?php echo esc_attr( $class ); ?>">
+			<summary>
+				<span class="tlpcc-badge"><?php echo esc_html( $label ); ?></span>
+				<strong><?php echo esc_html( $component['name'] ); ?></strong>
+				<span class="tlpcc-meta"><?php echo esc_html( $type . ' ' . $component['version'] ); ?></span>
+				<?php if ( $component['update'] ) : ?>
+					<span class="tlpcc-update">
+						<?php
+						/* translators: %s: version number. */
+						echo esc_html( sprintf( __( 'Update to %s available', 'tidyleaf-upgrade-scanner' ), $component['update'] ) );
+						?>
+					</span>
+				<?php endif; ?>
+			</summary>
+			<div class="tlpcc-body">
+				<p class="tlpcc-meta">
+					<?php
+					/* translators: 1: files scanned, 2: files skipped. */
+					echo esc_html( sprintf( __( '%1$s PHP files read, %2$s skipped (too large for this server to read, or unreadable).', 'tidyleaf-upgrade-scanner' ), number_format_i18n( $component['files_done'] - $component['skipped'] ), number_format_i18n( $component['skipped'] ) ) );
+					?>
+				</p>
+				<?php if ( $issues ) : ?>
+					<p class="tlpcc-advice"><?php echo esc_html( Hints::for_component( $component ) ); ?></p>
+					<table class="widefat striped">
+						<thead><tr>
+							<th><?php esc_html_e( 'File and line', 'tidyleaf-upgrade-scanner' ); ?></th>
+							<th><?php esc_html_e( 'Severity', 'tidyleaf-upgrade-scanner' ); ?></th>
+							<th><?php esc_html_e( 'Problem', 'tidyleaf-upgrade-scanner' ); ?></th>
+							<th><?php esc_html_e( 'How to fix', 'tidyleaf-upgrade-scanner' ); ?></th>
+						</tr></thead>
+						<tbody>
+						<?php foreach ( array_slice( $issues, 0, self::MAX_ROWS ) as $issue ) : ?>
+							<tr>
+								<td><code><?php echo esc_html( $issue['file'] . ':' . $issue['line'] ); ?></code></td>
+								<td><span class="tlpcc-sev tlpcc-sev-<?php echo esc_attr( $issue['type'] ); ?>"><?php echo esc_html( 'error' === $issue['type'] ? __( 'Error', 'tidyleaf-upgrade-scanner' ) : __( 'Warning', 'tidyleaf-upgrade-scanner' ) ); ?></span></td>
+								<td><?php echo esc_html( $issue['message'] ); ?></td>
+								<td><?php echo esc_html( Hints::for_source( $issue['source'] ) ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+						</tbody>
+					</table>
+					<?php if ( count( $issues ) > self::MAX_ROWS ) : ?>
+						<p class="tlpcc-meta">
+							<?php
+							/* translators: %s: number of findings shown. */
+							echo esc_html( sprintf( __( 'Showing the first %s findings. The CSV report lists them all.', 'tidyleaf-upgrade-scanner' ), number_format_i18n( self::MAX_ROWS ) ) );
+							?>
+						</p>
+					<?php endif; ?>
+				<?php endif; ?>
+			</div>
+		</details>
+		<?php
+	}
+}

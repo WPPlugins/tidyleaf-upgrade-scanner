@@ -1,0 +1,20 @@
+{
+    "name": "tidyleaf/upgrade-scanner",
+    "description": "WordPress plugin: scan plugins and themes for PHP 7.4 to 8.4 compatibility, in-process, without exec().",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=7.4",
+        "squizlabs/php_codesniffer": "^4.0",
+        "phpcompatibility/php-compatibility": "dev-develop",
+        "phpcompatibility/phpcompatibility-wp": "3.0.0-alpha2",
+        "phpcompatibility/phpcompatibility-paragonie": "2.0.0-alpha2"
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "optimize-autoloader": true,
+        "platform": { "php": "7.4" },
+        "allow-plugins": { "dealerdirect/phpcodesniffer-composer-installer": false }
+    }
+}

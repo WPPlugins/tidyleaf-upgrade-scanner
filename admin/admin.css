@@ -1,0 +1,30 @@
+.tlpcc .tlpcc-lead { max-width: 760px; font-size: 14px; }
+.tlpcc-card { background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; padding: 16px 20px; margin: 16px 0; max-width: 1100px; box-sizing: border-box; }
+#tlpcc-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+#tlpcc-form label { display: inline-flex; align-items: center; gap: 6px; }
+#tlpcc-form fieldset { display: flex; gap: 16px; }
+#tlpcc-progress progress { width: 100%; height: 14px; }
+.tlpcc-summary h2 { margin-top: 0; }
+.tlpcc-totals { display: flex; flex-wrap: wrap; gap: 24px; margin: 12px 0; }
+.tlpcc-totals li { margin: 0; font-size: 14px; }
+.tlpcc-totals strong { font-size: 22px; margin-right: 4px; }
+.tlpcc-component { background: #fff; border: 1px solid #c3c4c7; border-left-width: 4px; border-radius: 4px; margin: 8px 0; max-width: 1100px; box-sizing: border-box; }
+.tlpcc-component summary { cursor: pointer; padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tlpcc-body { padding: 0 14px 14px; overflow-x: auto; }
+.tlpcc-meta { color: #646970; }
+.tlpcc-advice { font-weight: 600; }
+.tlpcc-update { color: #2271b1; font-weight: 600; }
+.tlpcc-badge { display: inline-block; min-width: 120px; padding: 2px 8px; border-radius: 10px; font-size: 12px; text-align: center; background: #f0f0f1; }
+.tlpcc-bad { border-left-color: #d63638; }
+.tlpcc-warn { border-left-color: #dba617; }
+.tlpcc-ok { border-left-color: #00a32a; }
+.tlpcc-none { border-left-color: #c3c4c7; }
+.tlpcc-component.tlpcc-bad .tlpcc-badge, .tlpcc-sev-error { background: #fcf0f1; color: #8a2424; }
+.tlpcc-component.tlpcc-warn .tlpcc-badge, .tlpcc-sev-warning { background: #fcf9e8; color: #6e5100; }
+.tlpcc-component.tlpcc-ok .tlpcc-badge { background: #edfaef; color: #00611c; }
+.tlpcc-sev { padding: 1px 6px; border-radius: 3px; }
+.tlpcc-totals .tlpcc-bad strong { color: #d63638; }
+.tlpcc-totals .tlpcc-warn strong { color: #996800; }
+.tlpcc-totals .tlpcc-ok strong { color: #00a32a; }
+.tlpcc table code { white-space: nowrap; }
+.tlpcc [hidden] { display: none !important; }
