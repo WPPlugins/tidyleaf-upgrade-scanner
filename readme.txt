@@ -4,7 +4,7 @@ Tags: php compatibility, php 8.4, php upgrade, php version, compatibility checke
 Requires at least: 6.0
 Tested up to: 7.1.3
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,10 @@ An error is code that fails on the target version: a removed function, a removed
 
 7.4, 8.0, 8.1, 8.2, 8.3 and 8.4. New versions are added as the PHPCompatibility standard covers them.
 
+= Is there a Pro version? =
+
+Yes, as an optional add-on. Everything described above is free and stays free, with no limits on sites, scans or findings. Tidyleaf Upgrade Scanner Pro adds scheduled scans (daily, weekly or monthly), an email report with the CSV attached and what changed since the last scan, a white-label client report, and more WP-CLI commands. It is sold through Polar (polar.sh) at $24 a year for 5 sites. This plugin links to it from its row on the Plugins screen and once under the scan results; it shows no other notices.
+
 = Some files were skipped. Why? =
 
 Files larger than 1 MB, or too large for the memory your host allows, are skipped and counted in the report. They are almost always generated files such as Composer class maps.
@@ -75,6 +79,9 @@ Files larger than 1 MB, or too large for the memory your host allows, are skippe
 3. Large sites are scanned in the background with live progress.
 
 == Changelog ==
+
+= 1.1.0 =
+* Adds a link to the optional Pro add-on (scheduled scans and email reports) on the Plugins screen and under the results.
 
 = 1.0.0 =
 * First release: scans plugins and themes for PHP 7.4 to 8.4, background batches, CSV report, WP-CLI command.
