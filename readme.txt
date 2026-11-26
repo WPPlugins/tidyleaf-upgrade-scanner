@@ -1,18 +1,18 @@
-=== Tidyleaf Upgrade Scanner for PHP ===
+=== Tidyleaf PHP Compatibility Checker for PHP 8 ===
 Contributors: tidyleaf
-Tags: php compatibility, php 8.4, php upgrade, php version, compatibility checker
+Tags: php compatibility checker, php 8 compatibility, php compatibility, php 8.4, php upgrade
 Requires at least: 6.0
-Tested up to: 7.1.3
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Check plugins and themes for PHP 8.4 compatibility before you upgrade. Runs on any host, no exec(), with file and line for every issue.
+PHP compatibility checker for plugins and themes: find what breaks on PHP 8 (8.0 to 8.4) before you upgrade, with file and line. No exec() needed.
 
 == Description ==
 
-Before you move a site to a newer PHP version, find out what will break. The checker reads the code of your plugins and themes and lists every file and line that fails, or starts logging deprecation notices, on the PHP version you pick: 7.4, 8.0, 8.1, 8.2, 8.3 or 8.4.
+This PHP compatibility checker tells you whether your plugins and themes are ready for PHP 8 before you move a site to a newer PHP version. The checker reads the code of your plugins and themes and lists every file and line that fails, or starts logging deprecation notices, on the PHP version you pick: 7.4, 8.0, 8.1, 8.2, 8.3 or 8.4.
 
 **Runs on any host.** The scan runs inside WordPress itself. It does not call exec() or shell_exec(), so it works on managed and shared hosts that disable them. Nothing is sent anywhere: the plugin makes no external requests.
 
@@ -43,6 +43,14 @@ The checker reads code; it does not run it. Code that is only used on old PHP ve
 3. Pick the target PHP version, choose active or all plugins and themes, and click Scan now.
 
 == Frequently Asked Questions ==
+
+= How do I check PHP 8 compatibility of my WordPress plugins and themes? =
+
+Install and activate this plugin, go to Tools > PHP Compatibility, pick PHP 8.0 to 8.4 as the target and click Scan now. You get every error and deprecation with file and line, per plugin and theme.
+
+= Is my site ready for PHP 8.4? =
+
+The report lists the code that fails or logs deprecations on PHP 8.4. A clean report is a good sign, but a static check cannot see run-time problems, so test on a staging copy before you switch.
 
 = Does it send my code anywhere? =
 
@@ -79,6 +87,9 @@ Files larger than 1 MB, or too large for the memory your host allows, are skippe
 3. Large sites are scanned in the background with live progress.
 
 == Changelog ==
+
+= 1.1.1 =
+* Readme: clearer title, tags and description for PHP 8 compatibility. Tested up to WordPress 7.2.
 
 = 1.1.0 =
 * Adds a link to the optional Pro add-on (scheduled scans and email reports) on the Plugins screen and under the results.

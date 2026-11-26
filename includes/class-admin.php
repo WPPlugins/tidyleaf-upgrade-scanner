@@ -65,7 +65,7 @@ final class Admin {
 	 */
 	public static function menu() {
 		add_management_page(
-			__( 'Tidyleaf Upgrade Scanner for PHP', 'tidyleaf-upgrade-scanner' ),
+			__( 'Tidyleaf PHP Compatibility Checker for PHP 8', 'tidyleaf-upgrade-scanner' ),
 			__( 'PHP Compatibility', 'tidyleaf-upgrade-scanner' ),
 			self::CAP,
 			self::PAGE,
@@ -201,7 +201,7 @@ final class Admin {
 		$scope   = $job ? $job['scope'] : 'active';
 		?>
 		<div class="wrap tlpcc">
-			<h1><?php esc_html_e( 'Tidyleaf Upgrade Scanner for PHP', 'tidyleaf-upgrade-scanner' ); ?></h1>
+			<h1><?php esc_html_e( 'Tidyleaf PHP Compatibility Checker for PHP 8', 'tidyleaf-upgrade-scanner' ); ?></h1>
 			<p class="tlpcc-lead">
 				<?php
 				printf(

@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name:       Tidyleaf Upgrade Scanner for PHP
- * Description:       Check your plugins and themes for PHP 8.4 compatibility (any target from 7.4 to 8.4) before you upgrade. Runs on your own server, no exec() needed, nothing leaves your site.
- * Version:           1.1.0
+ * Plugin Name:       Tidyleaf PHP Compatibility Checker for PHP 8
+ * Description:       PHP compatibility checker: scan your plugins and themes for PHP 8 compatibility (any target from 7.4 to 8.4) before you upgrade. Runs on your own server, no exec() needed, nothing leaves your site.
+ * Version:           1.1.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Tidyleaf
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'TLPCC_VERSION', '1.1.0' );
+define( 'TLPCC_VERSION', '1.1.1' );
 define( 'TLPCC_FILE', __FILE__ );
 define( 'TLPCC_DIR', plugin_dir_path( __FILE__ ) );
 
