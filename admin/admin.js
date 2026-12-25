@@ -38,8 +38,6 @@
 		text.textContent = line;
 	}
 
-	// A step the host kills (time or memory limit) is resumed by the next one,
-	// which skips the file it died on, so a failed request is retried.
 	var failures = 0;
 
 	function step() {
@@ -54,7 +52,6 @@
 			failures = 0;
 			show( res.data );
 			if ( 'running' === res.data.status ) {
-				// A quick answer means another step (WP-Cron) holds the lock: poll gently.
 				window.setTimeout( step, Date.now() - started < 1000 ? 3000 : 0 );
 			} else {
 				window.location.reload();

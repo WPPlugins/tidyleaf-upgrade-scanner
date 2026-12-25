@@ -1,26 +1,11 @@
 <?php
-/**
- * The plugins and themes a scan covers, and the PHP files inside each.
- *
- * @package TLPCC
- */
 
 namespace TLPCC;
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Lists installed components without loading or running their code.
- */
 final class Components {
 
-	/**
-	 * Plugins and themes to scan.
-	 *
-	 * @param string   $scope 'active' or 'all'.
-	 * @param string[] $only  Optional plugin folder names or theme slugs to keep.
-	 * @return array<string, array> Keyed by 'plugin:<basename>' or 'theme:<stylesheet>'.
-	 */
 	public static function get( $scope, array $only = array() ) {
 		if ( ! function_exists( 'get_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -67,16 +52,8 @@ final class Components {
 		return $list;
 	}
 
-	/**
-	 * PHP files of a component, relative to its folder, in a stable order.
-	 *
-	 * Symlinked folders are not followed, and folders that never run on a live
-	 * site (version control, node_modules, test suites) are skipped.
-	 *
-	 * @param string $path Component folder, or a single-file plugin.
-	 * @return string[]
-	 */
-	public static function files( $path ) {
+	public static function files( $path, &$left_out = array() ) {
+		$left_out = array();
 		if ( is_file( $path ) ) {
 			return array( basename( $path ) );
 		}
@@ -84,35 +61,31 @@ final class Components {
 			return array();
 		}
 
-		/**
-		 * Folder names a scan skips.
-		 *
-		 * @param string[] $dirs Folder names.
-		 */
-		$skip  = apply_filters( 'tlpcc_excluded_dirs', array( '.git', '.svn', 'node_modules', 'tests', 'test', '.github' ) );
+		$skip  = apply_filters( 'tlpcc_excluded_dirs', array( '.git', '.svn', 'node_modules', '.github' ) );
+		$base  = strlen( trailingslashit( $path ) );
 		$dir   = new \RecursiveDirectoryIterator( $path, \FilesystemIterator::SKIP_DOTS );
 		$tree  = new \RecursiveCallbackFilterIterator(
 			$dir,
-			static function ( $file ) use ( $skip ) {
-				return $file->isDir() ? ! in_array( $file->getFilename(), $skip, true ) : 'php' === strtolower( $file->getExtension() );
+			static function ( $file ) use ( $skip, $base, &$left_out ) {
+				if ( ! $file->isDir() ) {
+					return 'php' === strtolower( $file->getExtension() );
+				}
+				if ( in_array( $file->getFilename(), $skip, true ) ) {
+					$left_out[] = str_replace( '\\', '/', substr( $file->getPathname(), $base ) );
+					return false;
+				}
+				return true;
 			}
 		);
 		$files = array();
-		$base  = strlen( trailingslashit( $path ) );
 		foreach ( new \RecursiveIteratorIterator( $tree ) as $file ) {
 			$files[] = str_replace( '\\', '/', substr( $file->getPathname(), $base ) );
 		}
 		sort( $files );
+		sort( $left_out );
 		return $files;
 	}
 
-	/**
-	 * Absolute path of a file inside a component.
-	 *
-	 * @param array  $component Component from get().
-	 * @param string $relative  Path from files().
-	 * @return string
-	 */
 	public static function absolute( array $component, $relative ) {
 		return is_file( $component['path'] ) ? $component['path'] : trailingslashit( $component['path'] ) . $relative;
 	}

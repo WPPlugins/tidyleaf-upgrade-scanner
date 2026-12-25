@@ -18,7 +18,9 @@ final class CLI {
 	 * Scan plugins and themes against a target PHP version.
 	 *
 	 * Runs in the foreground and does not touch the scan shown in wp-admin.
-	 * Exits with status 1 when any error is found, so it can gate a deploy.
+	 * Exits with status 1 when any error is found, with status 2 when there is no
+	 * error but a file could not be checked, and with 0 otherwise, so it can gate
+	 * a deploy. Files that were not checked are listed on STDERR.
 	 *
 	 * ## OPTIONS
 	 *
@@ -78,10 +80,12 @@ final class CLI {
 		$rows    = array();
 		$csv     = array( Report::header() );
 		$failing = 0;
+		$unread  = array();
+		$folders = array();
 		$quiet   = 'table' !== $format;
 
 		foreach ( $components as $component ) {
-			$files    = Components::files( $component['path'] );
+			$files    = Components::files( $component['path'], $left_out );
 			$counts   = array(
 				'errors'   => 0,
 				'warnings' => 0,
@@ -90,7 +94,16 @@ final class CLI {
 			$progress = $quiet ? null : \WP_CLI\Utils\make_progress_bar( $component['name'], count( $files ) );
 			foreach ( $files as $relative ) {
 				$result = $engine->scan_file( Components::absolute( $component, $relative ) );
-				$counts['skipped'] += $result['skipped'] ? 1 : 0;
+				if ( $result['skipped'] ) {
+					++$counts['skipped'];
+					$entry    = array(
+						'file'   => $relative,
+						'line'   => $result['line'],
+						'reason' => $result['reason'],
+					);
+					$unread[] = $component['slug'] . '/' . Report::location( $entry ) . ': ' . Report::reason( $entry );
+					$csv[]    = Report::unread_row( $component, $entry );
+				}
 				foreach ( $result['issues'] as $issue ) {
 					++$counts[ 'error' === $issue['type'] ? 'errors' : 'warnings' ];
 					$csv[] = Report::row( $component, array( 'file' => $relative ) + $issue );
@@ -101,6 +114,9 @@ final class CLI {
 			}
 			if ( $progress ) {
 				$progress->finish();
+			}
+			foreach ( $left_out as $folder ) {
+				$folders[] = $component['slug'] . '/' . $folder;
 			}
 			$failing += $counts['errors'] ? 1 : 0;
 			$rows[]   = array(
@@ -123,11 +139,20 @@ final class CLI {
 			\WP_CLI\Utils\format_items( $format, $rows, array_keys( $rows[0] ) );
 		}
 
+		if ( $folders ) {
+			\WP_CLI::warning( 'Folders left out of the scan: ' . implode( ', ', $folders ) );
+		}
+		if ( $unread ) {
+			\WP_CLI::warning( sprintf( "Files not fully checked: %d. This result is incomplete.\n%s", count( $unread ), implode( "\n", $unread ) ) );
+		}
 		if ( $failing ) {
 			\WP_CLI::halt( 1 );
 		}
+		if ( $unread ) {
+			\WP_CLI::halt( 2 );
+		}
 		if ( ! $quiet ) {
-			\WP_CLI::success( sprintf( 'No errors for PHP %s.', $version ) );
+			\WP_CLI::success( sprintf( 'No errors found for PHP %s.', $version ) );
 		}
 	}
 

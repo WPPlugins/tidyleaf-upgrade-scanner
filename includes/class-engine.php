@@ -1,68 +1,39 @@
 <?php
-/**
- * In-process PHP_CodeSniffer with the PHPCompatibilityWP standard.
- *
- * The scan runs inside the current PHP request: no exec(), no shell, no phar,
- * so it works on hosts that disable process functions.
- *
- * @package TLPCC
- */
 
 namespace TLPCC;
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Scans one file at a time against one target PHP version.
- */
 final class Engine {
 
 	const VERSIONS = array( '7.4', '8.0', '8.1', '8.2', '8.3', '8.4' );
 
-	/** Files larger than this are almost always generated or minified code. */
 	const MAX_FILE_BYTES = 1048576;
 
-	/**
-	 * PHPCS configuration.
-	 *
-	 * @var \PHP_CodeSniffer\Config
-	 */
+	const NOT_TOKENIZED = array( 'Internal.Tokenizer.Exception', 'Internal.DetectLineEndings', 'Internal.LocalFile' );
+
 	private $config;
 
-	/**
-	 * Loaded sniffs.
-	 *
-	 * @var \PHP_CodeSniffer\Ruleset
-	 */
 	private $ruleset;
 
-	/**
-	 * Whether the target is at or above the PHP version running now.
-	 *
-	 * @var bool
-	 */
 	private $upgrade;
 
-	/**
-	 * Load PHPCS and the sniffs for a target version.
-	 *
-	 * @param string $version One of VERSIONS.
-	 * @throws \InvalidArgumentException On an unknown version.
-	 */
+	private $same;
+
 	public function __construct( $version ) {
 		if ( ! in_array( $version, self::VERSIONS, true ) ) {
 			throw new \InvalidArgumentException( 'Unknown PHP version' );
 		}
 		$vendor = TLPCC_DIR . 'vendor/';
 		require_once $vendor . 'squizlabs/php_codesniffer/autoload.php';
-		// Constants the bundled PHP_CodeSniffer expects its own runner to define.
-		if ( ! defined( 'PHP_CODESNIFFER_VERBOSITY' ) ) {
-			define( 'PHP_CODESNIFFER_VERBOSITY', 0 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- PHP_CodeSniffer's own constant.
+		foreach ( array(
+			'PHP_CODESNIFFER_VERBOSITY' => 0,
+			'PHP_CODESNIFFER_CBF'       => false,
+		) as $name => $value ) {
+			if ( ! defined( $name ) ) {
+				define( $name, $value ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.VariableConstantNameFound -- PHP_CodeSniffer's own constants.
+			}
 		}
-		if ( ! defined( 'PHP_CODESNIFFER_CBF' ) ) {
-			define( 'PHP_CODESNIFFER_CBF', false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- PHP_CodeSniffer's own constant.
-		}
-		// Defines the T_* token constants the sniffs use.
 		class_exists( '\PHP_CodeSniffer\Util\Tokens' );
 
 		$standards = array(
@@ -71,10 +42,10 @@ final class Engine {
 			$vendor . 'phpcompatibility/phpcompatibility-wp',
 			$vendor . 'phpcsstandards/phpcsutils',
 		);
-		// Explicit arguments, so PHPCS never reads $_SERVER['argv'] (WP-CLI's own arguments).
 		$this->config  = new \PHP_CodeSniffer\Config(
 			array(
 				'-q',
+				'--ignore-annotations',
 				'--standard=PHPCompatibilityWP',
 				'--runtime-set',
 				'installed_paths',
@@ -87,41 +58,30 @@ final class Engine {
 		);
 		$this->ruleset = new \PHP_CodeSniffer\Ruleset( $this->config );
 		$this->upgrade = version_compare( $version, PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, '>=' );
+		$this->same    = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION === $version;
 	}
 
-	/**
-	 * Rough peak memory, in bytes, to scan a file (measured: 130 to 220 bytes per byte).
-	 *
-	 * @param string $path Absolute path.
-	 * @return int
-	 */
 	public static function memory_needed( $path ) {
-		return is_file( $path ) ? 250 * filesize( $path ) : 0;
+		$bytes = is_file( $path ) ? filesize( $path ) : 0;
+		return $bytes > self::MAX_FILE_BYTES ? 0 : 250 * $bytes;
 	}
 
-	/**
-	 * Problems in one file.
-	 *
-	 * @param string $path Absolute path.
-	 * @return array{issues: array, skipped: bool} Each issue has line, type ('error'|'warning'), message, source.
-	 */
 	public function scan_file( $path ) {
-		if ( ! is_readable( $path ) || filesize( $path ) > self::MAX_FILE_BYTES ) {
-			return array(
-				'issues'  => array(),
-				'skipped' => true,
-			);
+		if ( ! is_file( $path ) || ! is_readable( $path ) ) {
+			return self::unread( 'unreadable' );
 		}
-		$file = new \PHP_CodeSniffer\Files\LocalFile( $path, $this->ruleset, $this->config );
+		if ( filesize( $path ) > self::MAX_FILE_BYTES ) {
+			return self::unread( 'large' );
+		}
+		$syntax = self::syntax_error( $path );
+		$file   = new \PHP_CodeSniffer\Files\LocalFile( $path, $this->ruleset, $this->config );
 		try {
 			$file->process();
 		} catch ( \Throwable $e ) {
-			return array(
-				'issues'  => array(),
-				'skipped' => true,
-			);
+			return self::unread( 'failed' );
 		}
 		$issues = array();
+		$reason = '';
 		foreach ( array(
 			'error'   => $file->getErrors(),
 			'warning' => $file->getWarnings(),
@@ -131,16 +91,14 @@ final class Engine {
 					foreach ( $messages as $message ) {
 						$source = $message['source'];
 						$sniff  = explode( '.', $source . '..' )[2];
-						// Internal.* are PHPCS notes about the file itself (e.g. a template with no PHP code).
-						// New* flag features newer than the target. Code that runs on this site today cannot
-						// depend on them unguarded, so when moving up they are false alarms (usually a
-						// function_exists() or defined() check PHPCS cannot see).
+						if ( in_array( $source, self::NOT_TOKENIZED, true ) ) {
+							$reason = 'failed';
+						}
 						if ( 0 === strpos( $source, 'Internal.' ) || ( $this->upgrade && 0 === strpos( $sniff, 'New' ) ) ) {
 							continue;
 						}
 						$issues[] = array(
 							'line'    => (int) $line,
-							// A PHP 7.0 behaviour change that is already live on every supported version, and rarely matters.
 							'type'    => 'ArgumentFunctionsReportCurrentValue' === $sniff ? 'warning' : $type,
 							'message' => $message['message'],
 							'source'  => $source,
@@ -150,6 +108,18 @@ final class Engine {
 			}
 		}
 		$file->cleanUp();
+		if ( $syntax && ! self::explained( $syntax['line'], $issues, $this->same ) ) {
+			if ( $this->same ) {
+				$issues[] = array(
+					'line'    => $syntax['line'],
+					'type'    => 'error',
+					'message' => $syntax['message'],
+					'source'  => 'TLPCC.File.SyntaxError.Found',
+				);
+			} elseif ( '' === $reason ) {
+				$reason = 'syntax';
+			}
+		}
 		usort(
 			$issues,
 			static function ( $a, $b ) {
@@ -158,7 +128,44 @@ final class Engine {
 		);
 		return array(
 			'issues'  => $issues,
-			'skipped' => false,
+			'skipped' => '' !== $reason,
+			'reason'  => $reason,
+			'line'    => 'syntax' === $reason ? $syntax['line'] : 0,
 		);
+	}
+
+	private static function unread( $reason ) {
+		return array(
+			'issues'  => array(),
+			'skipped' => true,
+			'reason'  => $reason,
+			'line'    => 0,
+		);
+	}
+
+	// phpcs:disable WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- reads a local file; the handler keeps notices about the scanned code out of the site's log and is restored below.
+	private static function syntax_error( $path ) {
+		$code = (string) file_get_contents( $path );
+		set_error_handler( '__return_true' );
+		try {
+			token_get_all( $code, TOKEN_PARSE );
+		} catch ( \Error $e ) {
+			return array(
+				'line'    => $e->getLine(),
+				'message' => $e->getMessage(),
+			);
+		} finally {
+			restore_error_handler();
+		}
+		return null;
+	}
+
+	private static function explained( $line, array $issues, $errors_only ) {
+		foreach ( $issues as $issue ) {
+			if ( $line === $issue['line'] && ( ! $errors_only || 'error' === $issue['type'] ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

@@ -1,22 +1,9 @@
 <?php
-/**
- * The background scan: state kept in options, advanced in time-boxed steps.
- *
- * A step runs from WP-Cron and from the admin page's AJAX polling, whichever
- * comes first; a lock keeps two steps from running at once. Progress is saved
- * after every file, so a step killed by a host time limit loses nothing, and a
- * file that crashed the previous step is skipped instead of retried forever.
- *
- * @package TLPCC
- */
 
 namespace TLPCC;
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * One scan at a time per site.
- */
 final class Job {
 
 	const OPTION        = 'tlpcc_job';
@@ -25,29 +12,15 @@ final class Job {
 	const LOCK          = 'tlpcc_lock';
 	const CRON_HOOK     = 'tlpcc_cron_step';
 
-	/** Findings kept per component; counts stay exact beyond this. */
 	const MAX_STORED_ISSUES = 5000;
+	const MAX_LISTED_UNREAD = 200;
 
-	/**
-	 * Current or last scan, or null.
-	 *
-	 * @return array|null
-	 */
 	public static function get() {
-		// Read through to the database: another request (a cancel, or the
-		// other step runner) may have changed it since this request cached it.
 		wp_cache_delete( self::OPTION, 'options' );
 		$job = get_option( self::OPTION );
 		return is_array( $job ) ? $job : null;
 	}
 
-	/**
-	 * Start a new scan, discarding the previous results.
-	 *
-	 * @param string $version Target PHP version.
-	 * @param string $scope   'active' or 'all'.
-	 * @return array The new job.
-	 */
 	public static function start( $version, $scope ) {
 		self::clear();
 		$components = array();
@@ -57,12 +30,15 @@ final class Job {
 				'files_total' => 0,
 				'files_done'  => 0,
 				'skipped'     => 0,
+				'unread'      => array(),
+				'left_out'    => array(),
 				'errors'      => 0,
 				'warnings'    => 0,
 			);
 		}
 		$job = array(
 			'version'    => $version,
+			'scanner'    => TLPCC_VERSION,
 			'scope'      => $scope,
 			'status'     => 'running',
 			'started'    => time(),
@@ -77,9 +53,6 @@ final class Job {
 		return $job;
 	}
 
-	/**
-	 * Stop a running scan, keeping what was found so far.
-	 */
 	public static function cancel() {
 		$job = self::get();
 		if ( $job && 'running' === $job['status'] ) {
@@ -90,9 +63,6 @@ final class Job {
 		wp_clear_scheduled_hook( self::CRON_HOOK );
 	}
 
-	/**
-	 * Delete the scan and all stored findings.
-	 */
 	public static function clear() {
 		$job = self::get();
 		if ( $job ) {
@@ -106,20 +76,11 @@ final class Job {
 		wp_clear_scheduled_hook( self::CRON_HOOK );
 	}
 
-	/**
-	 * Stored findings of one component, each with file, line, type, message, source.
-	 *
-	 * @param string $key Component key.
-	 * @return array
-	 */
 	public static function issues( $key ) {
 		$issues = get_option( self::issues_option( $key ), array() );
 		return is_array( $issues ) ? $issues : array();
 	}
 
-	/**
-	 * WP-Cron entry point: run a step and queue the next while work remains.
-	 */
 	public static function cron_step() {
 		$job = self::step( self::budget() );
 		if ( $job && 'running' === $job['status'] && ! wp_next_scheduled( self::CRON_HOOK ) ) {
@@ -127,22 +88,11 @@ final class Job {
 		}
 	}
 
-	/**
-	 * Seconds a step may spend scanning, within the host's time limit.
-	 *
-	 * @return int
-	 */
 	public static function budget() {
 		$limit = (int) ini_get( 'max_execution_time' );
 		return $limit > 0 ? max( 3, min( 20, $limit - 10 ) ) : 20;
 	}
 
-	/**
-	 * Scan files until the time budget runs out.
-	 *
-	 * @param int $budget Seconds.
-	 * @return array|null The job after this step.
-	 */
 	public static function step( $budget ) {
 		$job = self::get();
 		if ( ! $job || 'running' !== $job['status'] ) {
@@ -164,7 +114,6 @@ final class Job {
 		try {
 			while ( microtime( true ) < $deadline ) {
 				$job = self::get();
-				// Cancelled from another request.
 				if ( ! $job || 'running' !== $job['status'] ) {
 					break;
 				}
@@ -176,20 +125,16 @@ final class Job {
 						$job['finished'] = time();
 						update_option( self::OPTION, $job, false );
 						delete_option( self::FILES_OPTION );
-						/**
-						 * Fires when a scan has covered every component.
-						 *
-						 * @param array $job The finished scan.
-						 */
 						do_action( 'tlpcc_scan_finished', $job );
 						break;
 					}
-					$files                                    = Components::files( $job['components'][ $next ]['path'] );
+					$files                                    = Components::files( $job['components'][ $next ]['path'], $left_out );
 					$job['current']                           = $next;
 					$job['cursor']                            = 0;
 					$job['inflight']                          = null;
 					$job['components'][ $next ]['status']      = 'scanning';
 					$job['components'][ $next ]['files_total'] = count( $files );
+					$job['components'][ $next ]['left_out']    = array_slice( $left_out, 0, self::MAX_LISTED_UNREAD );
 					update_option( self::FILES_OPTION, $files, false );
 					update_option( self::OPTION, $job, false );
 					continue;
@@ -209,18 +154,14 @@ final class Job {
 				$relative = $files[ $job['cursor'] ];
 				$path     = Components::absolute( $component, $relative );
 
-				// Tokenising takes roughly 250 bytes of memory per byte of code. When a
-				// file will not fit, end the step so the next one starts with a fresh
-				// process, or skip the file if even a fresh process cannot hold it.
 				$too_big = memory_get_usage() + Engine::memory_needed( $path ) > $limit * 0.9;
 				if ( $too_big && $scanned ) {
 					unset( $component );
 					break;
 				}
 
-				// Skip that file, and a file the previous step died on.
 				if ( $too_big || $job['inflight'] === $job['cursor'] ) {
-					++$component['skipped'];
+					self::add_unread( $component, $relative, $too_big ? 'memory' : 'stopped' );
 					++$component['files_done'];
 					++$job['cursor'];
 					$job['inflight'] = null;
@@ -239,7 +180,7 @@ final class Job {
 				++$scanned;
 
 				if ( $result['skipped'] ) {
-					++$component['skipped'];
+					self::add_unread( $component, $relative, $result['reason'], $result['line'] );
 				}
 				if ( $result['issues'] ) {
 					$stored = self::issues( $key );
@@ -258,7 +199,6 @@ final class Job {
 				update_option( self::OPTION, $job, false );
 			}
 		} catch ( \Throwable $e ) {
-			// The scanner could not load, e.g. another plugin bundles a different PHP_CodeSniffer.
 			$job = self::get();
 			if ( $job ) {
 				$job['status']   = 'failed';
@@ -272,12 +212,6 @@ final class Job {
 		return self::get();
 	}
 
-	/**
-	 * Progress summary for the admin page.
-	 *
-	 * @param array $job Job.
-	 * @return array{status: string, done: int, total: int, current: string}
-	 */
 	public static function progress( array $job ) {
 		$done  = 0;
 		$total = count( $job['components'] );
@@ -295,12 +229,17 @@ final class Job {
 		);
 	}
 
-	/**
-	 * First component still waiting.
-	 *
-	 * @param array $job Job.
-	 * @return string|null
-	 */
+	private static function add_unread( array &$component, $file, $reason, $line = 0 ) {
+		++$component['skipped'];
+		if ( empty( $component['unread'] ) || count( $component['unread'] ) < self::MAX_LISTED_UNREAD ) {
+			$component['unread'][] = array(
+				'file'   => $file,
+				'line'   => $line,
+				'reason' => $reason,
+			);
+		}
+	}
+
 	private static function next_queued( array $job ) {
 		foreach ( $job['components'] as $key => $component ) {
 			if ( 'queued' === $component['status'] ) {
@@ -310,12 +249,6 @@ final class Job {
 		return null;
 	}
 
-	/**
-	 * Option name holding one component's findings.
-	 *
-	 * @param string $key Component key.
-	 * @return string
-	 */
 	private static function issues_option( $key ) {
 		return self::ISSUES_PREFIX . md5( $key );
 	}

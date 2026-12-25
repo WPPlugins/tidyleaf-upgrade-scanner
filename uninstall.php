@@ -1,9 +1,4 @@
 <?php
-/**
- * Remove the scan state and stored findings.
- *
- * @package TLPCC
- */
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 

@@ -18,13 +18,17 @@
 .tlpcc-bad { border-left-color: #d63638; }
 .tlpcc-warn { border-left-color: #dba617; }
 .tlpcc-ok { border-left-color: #00a32a; }
+.tlpcc-part { border-left-color: #2271b1; }
 .tlpcc-none { border-left-color: #c3c4c7; }
 .tlpcc-component.tlpcc-bad .tlpcc-badge, .tlpcc-sev-error { background: #fcf0f1; color: #8a2424; }
 .tlpcc-component.tlpcc-warn .tlpcc-badge, .tlpcc-sev-warning { background: #fcf9e8; color: #6e5100; }
 .tlpcc-component.tlpcc-ok .tlpcc-badge { background: #edfaef; color: #00611c; }
+.tlpcc-component.tlpcc-part .tlpcc-badge { background: #f0f6fc; color: #0a4b78; }
 .tlpcc-sev { padding: 1px 6px; border-radius: 3px; }
 .tlpcc-totals .tlpcc-bad strong { color: #d63638; }
 .tlpcc-totals .tlpcc-warn strong { color: #996800; }
 .tlpcc-totals .tlpcc-ok strong { color: #00a32a; }
+.tlpcc-totals .tlpcc-part strong { color: #2271b1; }
+.tlpcc-unread { list-style: disc; margin-left: 20px; }
 .tlpcc table code { white-space: nowrap; }
 .tlpcc [hidden] { display: none !important; }

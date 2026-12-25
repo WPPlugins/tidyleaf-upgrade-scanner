@@ -1,25 +1,11 @@
 <?php
-/**
- * Plain-English fix hints for PHPCompatibility findings.
- *
- * @package TLPCC
- */
 
 namespace TLPCC;
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Turns a sniff code into advice a site owner can act on.
- */
 final class Hints {
 
-	/**
-	 * Hint for a sniff source such as PHPCompatibility.FunctionUse.RemovedFunctions.eachDeprecatedRemoved.
-	 *
-	 * @param string $source Sniff source code.
-	 * @return string
-	 */
 	public static function for_source( $source ) {
 		$parts = explode( '.', $source );
 		$sniff = isset( $parts[2] ) ? $parts[2] : '';
@@ -37,12 +23,6 @@ final class Hints {
 		return __( 'Behaviour differs on the chosen PHP version. Read the message above and test this part of the site on a staging copy.', 'tidyleaf-upgrade-scanner' );
 	}
 
-	/**
-	 * Advice for the whole component, shown once above its findings.
-	 *
-	 * @param array $component Component data with 'update' and 'type'.
-	 * @return string
-	 */
 	public static function for_component( array $component ) {
 		if ( ! empty( $component['update'] ) ) {
 			/* translators: %s: version number of the available update. */
@@ -51,13 +31,10 @@ final class Hints {
 		return __( 'No update is waiting. Send these findings to the author (the CSV report is made for that), or look for a maintained alternative. If this is your own code, each line below says what to change.', 'tidyleaf-upgrade-scanner' );
 	}
 
-	/**
-	 * Hints keyed by sniff name.
-	 *
-	 * @return array<string, string>
-	 */
 	private static function by_sniff() {
 		return array(
+			'SyntaxError'                          => __( 'PHP cannot load this file at all. The fault is there on the PHP version this site runs now too. Reinstall the plugin or theme, or correct the line.', 'tidyleaf-upgrade-scanner' ),
+			'NotChecked'                           => __( 'Test this file on a staging copy that runs the chosen PHP version.', 'tidyleaf-upgrade-scanner' ),
 			'RemovedFunctions'                     => __( 'This PHP function is deprecated or gone. The message names its replacement; the call has to be rewritten to use it.', 'tidyleaf-upgrade-scanner' ),
 			'RemovedCurlyBraceArrayAccess'         => __( 'Old $value{0} style access. Since PHP 8.0 this is a syntax error that stops the whole file from loading, which can take the site down. Fix: use square brackets, $value[0].', 'tidyleaf-upgrade-scanner' ),
 			'RemovedImplicitlyNullableParam'       => __( 'A typed parameter defaults to null without a "?" in its type. Fix: write ?string $x = null instead of string $x = null. Only a notice on PHP 8.4.', 'tidyleaf-upgrade-scanner' ),
