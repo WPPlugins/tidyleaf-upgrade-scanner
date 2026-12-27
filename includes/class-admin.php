@@ -9,8 +9,6 @@ final class Admin {
 	const PAGE = 'tidyleaf-php-compat';
 	const CAP  = 'manage_options';
 
-	const PRO_URL = 'https://buy.polar.sh/polar_cl_BQjs2adqXI2v68G583BDXodLMPknOWtapa7yy2lF8sU';
-
 	const MAX_ROWS = 300;
 
 	public static function init() {
@@ -21,18 +19,6 @@ final class Admin {
 		add_action( 'wp_ajax_tlpcc_cancel', array( __CLASS__, 'ajax_cancel' ) );
 		add_action( 'admin_post_tlpcc_csv', array( __CLASS__, 'download_csv' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( TLPCC_FILE ), array( __CLASS__, 'action_links' ) );
-		add_filter( 'plugin_row_meta', array( __CLASS__, 'row_meta' ), 10, 2 );
-	}
-
-	private static function has_pro() {
-		return class_exists( 'TLUSP\\License' );
-	}
-
-	public static function row_meta( $meta, $plugin ) {
-		if ( plugin_basename( TLPCC_FILE ) === $plugin && ! self::has_pro() ) {
-			$meta[] = '<a href="' . esc_url( self::PRO_URL ) . '" target="_blank" rel="noopener">' . esc_html__( 'Pro: scheduled scans and email reports', 'tidyleaf-upgrade-scanner' ) . '</a>';
-		}
-		return $meta;
 	}
 
 	public static function menu() {
@@ -234,12 +220,6 @@ final class Admin {
 				<li class="tlpcc-ok"><strong><?php echo esc_html( number_format_i18n( $counts['clean'] ) ); ?></strong> <?php esc_html_e( 'found no problems', 'tidyleaf-upgrade-scanner' ); ?></li>
 			</ul>
 			<p><a class="button" href="<?php echo esc_url( $csv ); ?>"><?php esc_html_e( 'Download report (CSV)', 'tidyleaf-upgrade-scanner' ); ?></a></p>
-			<?php if ( ! self::has_pro() ) : ?>
-				<p class="tlpcc-meta">
-					<?php esc_html_e( 'Optional: Tidyleaf Upgrade Scanner Pro runs this scan on a schedule, emails the report with what changed since the last scan, and makes a white-label client report.', 'tidyleaf-upgrade-scanner' ); ?>
-					<a href="<?php echo esc_url( self::PRO_URL ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'About Pro', 'tidyleaf-upgrade-scanner' ); ?></a>
-				</p>
-			<?php endif; ?>
 			<p class="description"><?php esc_html_e( 'Errors are code that fails on the chosen version (a fatal error or a removed feature). Warnings are deprecations: the code still runs but logs notices and will break in a later version. This is a static check: it reads the code and cannot see code paths that only run on old PHP versions, so treat it as a list to verify on a staging copy.', 'tidyleaf-upgrade-scanner' ); ?></p>
 		</div>
 		<?php

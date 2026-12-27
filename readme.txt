@@ -4,7 +4,7 @@ Tags: php compatibility checker, php 8 compatibility, php compatibility, php 8.4
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,7 +18,7 @@ This PHP compatibility checker tells you whether your plugins and themes are rea
 
 **Checks any plugin or theme in the Plugins and Themes screens.** Premium, custom and abandoned code included, because it reads the files on your server rather than looking them up in a database of known plugins. Comments that tell code scanners to skip a file or a line (`phpcs:ignore`, `phpcs:disable`, `phpcs:ignoreFile`) are not obeyed, and test folders are read too.
 
-**Says what it did not check.** A plugin with a file that could not be checked is marked "Not fully checked", never as a pass, and each such file is listed with the reason, on the screen, in the CSV and in WP-CLI.
+**Says what it did not check.** A plugin with a file that could not be checked is marked "Not fully checked", never as a pass, and the files are listed with the reason: up to 200 for each plugin or theme on the screen and in its CSV, all of them in WP-CLI.
 
 **Up to date for PHP 8.4.** Built on PHP_CodeSniffer and the current development line of the PHPCompatibility standard (with the WordPress-specific exclusions of PHPCompatibilityWP), which covers the changes in PHP 8.1, 8.2, 8.3 and 8.4, including implicitly nullable parameters, ${} string interpolation, E_STRICT and the utf8_encode() deprecation.
 
@@ -26,7 +26,7 @@ This PHP compatibility checker tells you whether your plugins and themes are rea
 
 **Results you can act on.** For each plugin and theme you get errors (code that fails on the target version) and warnings (deprecations that still run but log notices), each with file, line, the reason, and a plain-English fix hint. If an update is waiting for that plugin, the report says so, since updating usually fixes most findings.
 
-**Free CSV report** of the findings (up to 5,000 for each plugin or theme scanned on the screen), ready to send to a plugin author, a developer or a client.
+**Free CSV report** of the findings (up to 5,000 for each plugin or theme; the WP-CLI report has no such limit), ready to send to a plugin author, a developer or a client.
 
 **WP-CLI**
 
@@ -74,10 +74,6 @@ An error is code that fails on the target version: a removed function, a removed
 
 7.4, 8.0, 8.1, 8.2, 8.3 and 8.4. New versions are added as the PHPCompatibility standard covers them.
 
-= Is there a Pro version? =
-
-Yes, as an optional add-on. Everything described above is free and stays free, with no limits on sites, scans or findings. Tidyleaf Upgrade Scanner Pro adds scheduled scans (daily, weekly or monthly), an email report with the CSV attached and what changed since the last scan, a white-label client report, and more WP-CLI commands. It is sold through Polar (polar.sh) at $24 a year for 5 sites. This plugin links to it from its row on the Plugins screen and once under the scan results; it shows no other notices.
-
 = A plugin is marked "Not fully checked". Why? =
 
 At least one of its files could not be checked; open the row to see which one and why. Files larger than 1 MB, or too large for the memory your host allows, are not read. They are often generated files such as Composer class maps. A file that the PHP version on your site cannot load is listed too: it is either broken, or written for another PHP version. Test these files on a staging copy.
@@ -93,6 +89,10 @@ Earlier versions obeyed code scanner comments inside the scanned plugins, skippe
 3. Large sites are scanned in the background with live progress.
 
 == Changelog ==
+
+= 1.2.1 =
+* Readme: names the limits of the report, 5,000 findings and 200 unchecked files for each plugin or theme. The scan works as before.
+* Removed: the links to the optional Pro add-on.
 
 = 1.2.0 =
 * Fixed: code marked with PHP_CodeSniffer comments (phpcs:ignore, phpcs:disable, phpcs:ignoreFile) was not checked and could be shown as compatible. It is now checked.

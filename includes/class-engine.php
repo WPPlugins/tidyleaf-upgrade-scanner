@@ -143,6 +143,15 @@ final class Engine {
 		);
 	}
 
+	private static function explained( $line, array $issues, $errors_only ) {
+		foreach ( $issues as $issue ) {
+			if ( $line === $issue['line'] && ( ! $errors_only || 'error' === $issue['type'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// phpcs:disable WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- reads a local file; the handler keeps notices about the scanned code out of the site's log and is restored below.
 	private static function syntax_error( $path ) {
 		$code = (string) file_get_contents( $path );
@@ -158,14 +167,5 @@ final class Engine {
 			restore_error_handler();
 		}
 		return null;
-	}
-
-	private static function explained( $line, array $issues, $errors_only ) {
-		foreach ( $issues as $issue ) {
-			if ( $line === $issue['line'] && ( ! $errors_only || 'error' === $issue['type'] ) ) {
-				return true;
-			}
-		}
-		return false;
 	}
 }
